@@ -8,18 +8,6 @@ Visualizador interativo do **RecAlign**, o alinhador sequência-grafo ciente de 
 
 O site é estático (HTML + CSS + JavaScript puro, sem build e sem dependências) e roda direto no GitHub Pages.
 
-## Publicar no GitHub Pages
-
-1. Crie um repositório e envie o conteúdo desta pasta (`index.html`, `css/`, `js/`, `README.md`, `.nojekyll`).
-2. Em **Settings → Pages**, escolha *Deploy from a branch*, branch `main`, pasta `/ (root)`.
-3. O site fica em `https://<usuario>.github.io/<repositorio>/`.
-
-Para rodar localmente basta abrir `index.html` no navegador, ou servir a pasta:
-
-```bash
-python -m http.server 8000
-```
-
 ## O que dá para fazer
 
 **Criar e editar modelos**
