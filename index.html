@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RecAlign Visualizer</title>
+  <meta name="description" content="Visualizador interativo do RecAlign: alinhamento sequência-grafo ciente de recombinações via A* (Monti et al., BMC Bioinformatics 2026).">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M6 20 C12 6 20 26 26 12' stroke='white' stroke-width='3' fill='none'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23fbbf24'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" class="logo"><rect width="32" height="32" rx="8"/><path d="M6 20 C12 6 20 26 26 12"/><circle cx="16" cy="16" r="3.5"/></svg>
+    <div>
+      <h1>RecAlign Visualizer</h1>
+      <p>Alinhamento sequência-grafo ciente de recombinações via A*</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <label class="select-wrap" title="Modelos de exemplo">
+      <span>Modelo</span>
+      <select id="preset"></select>
+    </label>
+    <button class="btn" id="btn-new" title="Novo grafo vazio">Novo</button>
+    <button class="btn" id="btn-import" title="Importar GFA ou JSON">Importar</button>
+    <div class="menu">
+      <button class="btn" id="btn-export">Exportar ▾</button>
+      <div class="menu-list" id="export-menu">
+        <button data-export="gfa">Grafo em GFA (.gfa)</button>
+        <button data-export="json">Projeto completo (.json)</button>
+        <button data-export="gaf">Alinhamento em GAF (.gaf)</button>
+        <button data-export="svg">Figura do grafo (.svg)</button>
+        <button data-export="png">Matriz G_A (.png)</button>
+        <button data-export="link">Copiar link do modelo</button>
+      </div>
+    </div>
+    <button class="btn" id="btn-msa" title="Construir grafo a partir de um alinhamento múltiplo">MSA → grafo</button>
+    <button class="btn" id="btn-sim" title="Simular read recombinante com erros">Simular read</button>
+    <button class="btn icon" id="btn-help" title="Atalhos e ajuda">?</button>
+    <button class="btn icon" id="btn-theme" title="Alternar tema">◐</button>
+    <input type="file" id="file-input" accept=".gfa,.json,.txt,.fa,.fasta" hidden>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar" id="sidebar">
+    <section class="card">
+      <div class="card-head"><h2>Grafo de variação</h2><span class="pill" id="graph-stats"></span></div>
+      <div class="toolrow" role="radiogroup" aria-label="Ferramenta">
+        <button class="tool active" data-tool="select" title="Selecionar e arrastar (V)">✥ Mover</button>
+        <button class="tool" data-tool="connect" title="Conectar nós arrastando (C) — ou Shift+arrastar">↗ Conectar</button>
+        <button class="tool" data-tool="trace" title="Clique nos nós para montar o haplótipo ativo (T)">✎ Traçar</button>
+      </div>
+      <div class="btnrow">
+        <button class="btn sm" id="btn-add-node">+ Nó</button>
+        <button class="btn sm" id="btn-layout">Layout auto</button>
+        <button class="btn sm" id="btn-fit">Enquadrar</button>
+        <button class="btn sm" id="btn-undo" title="Desfazer (Ctrl+Z)">↶</button>
+        <button class="btn sm" id="btn-redo" title="Refazer (Ctrl+Y)">↷</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="chk-lanes" checked> faixas dos haplótipos</label>
+        <label><input type="checkbox" id="chk-ids" checked> ids dos nós</label>
+        <label><input type="checkbox" id="chk-heat" checked> mapa de exploração</label>
+      </div>
+      <div id="inspector" class="inspector"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Haplótipos <small>P</small></h2><button class="btn sm" id="btn-add-hap">+ Haplótipo</button></div>
+      <div id="hap-list" class="hap-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Query e parâmetros</h2></div>
+      <label class="field">
+        <span>Query <i>Q</i> <small id="q-len"></small></span>
+        <textarea id="query" rows="2" spellcheck="false"></textarea>
+      </label>
+      <div class="grid2">
+        <label class="field" title="Tamanho dos seeds (k-mers) usados pelas heurísticas"><span>seed <i>k</i></span><input type="number" id="p-k" min="1" max="64" value="3"></label>
+        <label class="field" title="Penalidade de recombinação ρ"><span>penalidade <i>ρ</i></span><input type="number" id="p-rho" min="0" step="0.5" value="2"></label>
+        <label class="field" title="Número máximo de recombinações (switch degree)"><span>máx. recomb. <i>R</i></span><input type="number" id="p-R" min="0" max="6" value="1"></label>
+        <label class="field" title="Custo de mismatch δ(σ1,σ2)"><span>mismatch</span><input type="number" id="p-mis" min="0" step="0.5" value="1"></label>
+        <label class="field" title="Custo de inserção/deleção δ(σ,−)"><span>indel</span><input type="number" id="p-indel" min="0.5" step="0.5" value="1"></label>
+        <label class="field"><span>modo</span>
+          <select id="p-mode"><option value="global">global (s → t)</option><option value="semi">semiglobal (mapeamento)</option></select>
+        </label>
+      </div>
+      <label class="field"><span>função de estimativa <i>h</i></span>
+        <select id="p-heur">
+          <option value="chain">h_c — heurística de encadeamento (chaining)</option>
+          <option value="seed">h_s — heurística de seeds (admissível)</option>
+          <option value="none">h = 0 — Dijkstra</option>
+        </select>
+      </label>
+      <label class="check-line" title="Salta ao longo de um seed match encadeado (custo 0) e penaliza h após usá-lo — seção Implementation do artigo">
+        <input type="checkbox" id="p-skip"> otimizações da implementação (salto em seed match + penalização)
+      </label>
+      <details class="adv">
+        <summary>Avançado</summary>
+        <div class="grid2">
+          <label class="field"><span>máx. expansões</span><input type="number" id="p-max" value="400000" min="1000" step="1000"></label>
+          <label class="field"><span>passos gravados</span><input type="number" id="p-rec" value="60000" min="100" step="1000"></label>
+        </div>
+      </details>
+      <div class="run-row">
+        <button class="btn primary" id="btn-run">▶ Executar A*</button>
+        <button class="btn" id="btn-exact" title="Calcula M[v,i,p,r] e h* (custo real até o alvo) por Dijkstra exaustivo">Matriz exata</button>
+      </div>
+      <div id="run-msg" class="run-msg"></div>
+    </section>
+    <footer class="side-foot">
+      Baseado em Monti, Riccardi, Sirén, Bonizzoni, Della Vedova &amp; Rizzi — <i>Faster and accurate recombination-aware sequence-to-graph aligner</i>, BMC Bioinformatics (2026). Código original: <a href="https://github.com/AlgoLab/RecGraph/tree/a_star" target="_blank" rel="noopener">AlgoLab/RecGraph@a_star</a>.
+    </footer>
+  </aside>
+
+  <section class="work">
+    <div class="graph-pane" id="graph-pane">
+      <svg id="graph" class="graph-svg"></svg>
+      <div class="float-legend" id="legend"></div>
+      <div class="float-zoom">
+        <button class="btn icon" id="z-in" title="Aproximar">+</button>
+        <button class="btn icon" id="z-out" title="Afastar">−</button>
+        <button class="btn icon" id="z-fit" title="Enquadrar (F)">⤢</button>
+      </div>
+      <div class="hint" id="graph-hint">Duplo clique no fundo cria um nó · arraste da bolinha à direita de um nó para ligar · roda do mouse = zoom</div>
+    </div>
+
+    <div class="splitter" id="splitter" title="Arraste para redimensionar"></div>
+
+    <div class="playback" id="playback">
+      <div class="pb-buttons">
+        <button class="btn icon" id="pb-first" title="Início (Home)">⏮</button>
+        <button class="btn icon" id="pb-prev" title="Passo anterior (←)">◀</button>
+        <button class="btn icon play" id="pb-play" title="Reproduzir (Espaço)">▶</button>
+        <button class="btn icon" id="pb-next" title="Próximo passo (→)">▶︎|</button>
+        <button class="btn icon" id="pb-last" title="Fim (End)">⏭</button>
+      </div>
+      <input type="range" id="pb-slider" min="0" max="0" value="0">
+      <div class="pb-info"><span id="pb-step">passo 0 / 0</span></div>
+      <label class="pb-speed" title="Passos por segundo"><span>velocidade</span><input type="range" id="pb-speed" min="0" max="100" value="35"><span id="pb-speed-v"></span></label>
+    </div>
+
+    <div class="dock" id="dock">
+      <nav class="tabs" id="tabs">
+        <button data-tab="step" class="active">Passo &amp; fila</button>
+        <button data-tab="matrix">Grafo de alinhamento <i>G<sub>A</sub></i></button>
+        <button data-tab="heur">Heurísticas</button>
+        <button data-tab="aln">Alinhamento</button>
+        <button data-tab="cmp">Comparação</button>
+        <button data-tab="log">Log</button>
+        <button data-tab="theory">Teoria</button>
+      </nav>
+      <div class="stats" id="stats"></div>
+      <div class="tab-body">
+        <div class="tab active" data-tab="step">
+          <div class="step-grid">
+            <div id="step-detail" class="step-detail"></div>
+            <div class="queue-wrap">
+              <div class="sub-head"><h3>Fronteira <i>F</i> (fila de prioridade)</h3><span id="queue-count" class="pill"></span></div>
+              <div id="queue" class="queue"></div>
+            </div>
+          </div>
+        </div>
+        <div class="tab" data-tab="matrix">
+          <div class="matrix-tools">
+            <label>valor nas células
+              <select id="m-value">
+                <option value="g">g (custo desde ŝ)</option>
+                <option value="h">h (estimativa)</option>
+                <option value="f">f = g + h</option>
+                <option value="step">passo de expansão</option>
+                <option value="M">M exato (Eq. 1)</option>
+                <option value="hstar">h* exato (custo até t̂)</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="m-exact"> mostrar valores exatos nas células não exploradas</label>
+            <label><input type="checkbox" id="m-follow" checked> seguir estado atual</label>
+            <button class="btn sm" id="m-fit">Enquadrar</button>
+            <span class="m-legend">
+              <i class="sw closed"></i>fechado (E) <i class="sw open"></i>fronteira (F) <i class="sw cur"></i>atual <i class="sw path"></i>caminho ótimo <i class="sw rec"></i>ρ-edge
+            </span>
+          </div>
+          <div class="matrix-wrap"><canvas id="matrix"></canvas></div>
+        </div>
+        <div class="tab" data-tab="heur"><div id="heur" class="heur"></div></div>
+        <div class="tab" data-tab="aln"><div id="aln" class="aln"></div></div>
+        <div class="tab" data-tab="cmp"><div id="cmp" class="cmp"></div></div>
+        <div class="tab" data-tab="log"><div id="log" class="log"></div></div>
+        <div class="tab" data-tab="theory"><div id="theory" class="theory"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="tooltip" id="tooltip"></div>
+<div class="toast" id="toast"></div>
+
+<dialog id="dlg-msa" class="dlg">
+  <form method="dialog">
+    <h2>Construir grafo a partir de um MSA</h2>
+    <p>Cole sequências alinhadas (FASTA ou uma por linha, use <code>-</code> para gaps). Cada coluna vira vértices de um <b>grafo de variação canônico</b> (um caractere por vértice) e cada sequência vira um haplótipo. Com “compactar”, cadeias sem ramificação são fundidas em nós maiores — o RecAlign continua trabalhando caractere a caractere.</p>
+    <textarea id="msa-text" rows="9" spellcheck="false"></textarea>
+    <label class="check-line"><input type="checkbox" id="msa-compact" checked> compactar cadeias em nós (unitigs)</label>
+    <div class="dlg-actions"><button value="cancel" class="btn">Cancelar</button><button id="msa-ok" value="ok" class="btn primary">Construir grafo</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-sim" class="dlg">
+  <form method="dialog">
+    <h2>Simular read recombinante</h2>
+    <p>Como nos experimentos do artigo: escolhe um haplótipo, troca de haplótipo em vértices compartilhados (switch nodes) e adiciona erros (substituições, inserções e deleções com a mesma probabilidade).</p>
+    <div class="grid3">
+      <label class="field"><span>recombinações</span><input type="number" id="sim-recs" value="1" min="0" max="6"></label>
+      <label class="field"><span>taxa de erro (%)</span><input type="number" id="sim-err" value="3" min="0" max="40" step="0.5"></label>
+      <label class="field"><span>semente</span><input type="number" id="sim-seed" value="7"></label>
+      <label class="field"><span>haplótipo inicial</span><select id="sim-start"></select></label>
+      <label class="field"><span>trecho (bp)</span><input type="number" id="sim-len" value="0" min="0" title="0 = haplótipo inteiro (modo global)"></label>
+    </div>
+    <div id="sim-out" class="sim-out"></div>
+    <div class="dlg-actions">
+      <button value="cancel" class="btn">Fechar</button>
+      <button id="sim-gen" type="button" class="btn">Gerar</button>
+      <button id="sim-use" value="ok" class="btn primary">Usar como query</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-help" class="dlg">
+  <form method="dialog">
+    <h2>Como usar</h2>
+    <div class="help-grid">
+      <div>
+        <h3>Editar o grafo</h3>
+        <ul>
+          <li><b>Duplo clique</b> no fundo: novo nó · duplo clique no nó: editar rótulo</li>
+          <li><b>Arrastar</b> nó: mover · arrastar fundo: deslocar · roda: zoom</li>
+          <li><b>Conectar</b>: arraste da bolinha à direita do nó (ou Shift+arrastar)</li>
+          <li><b>Traçar (T)</b>: com um haplótipo ativo, clique nos nós em ordem</li>
+          <li>Passos de haplótipo também podem ser digitados: <code>1+ 2+ 4- 5+</code> ou <code>&gt;1&gt;2&lt;4&gt;5</code></li>
+          <li><b>Delete</b>: remove nó/aresta selecionado · <b>Ctrl+Z / Ctrl+Y</b>: desfazer/refazer</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Executar e analisar</h3>
+        <ul>
+          <li><b>Espaço</b>: reproduzir/pausar · <b>← →</b>: passo a passo · <b>Home/End</b></li>
+          <li><b>F</b>: enquadrar o grafo · <b>V / C / T</b>: ferramentas</li>
+          <li>Clique numa célula de <i>G<sub>A</sub></i> para ver o caminho mais barato até ela</li>
+          <li><b>Matriz exata</b> calcula M[v,i,p,r] (Eq. 1) e h* para conferir a admissibilidade</li>
+          <li><b>Comparação</b> roda Dijkstra, h<sub>s</sub> e h<sub>c</sub> e varre ρ × R</li>
+          <li>O modelo é salvo automaticamente no navegador; exporte para GFA/JSON</li>
+        </ul>
+      </div>
+    </div>
+    <div class="dlg-actions"><button value="ok" class="btn primary">Entendi</button></div>
+  </form>
+</dialog>
+
+<script src="js/model.js"></script>
+<script src="js/algorithm.js"></script>
+<script src="js/graphview.js"></script>
+<script src="js/matrixview.js"></script>
+<script src="js/presets.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
