@@ -8,6 +8,22 @@ Visualizador interativo do **RecAlign**, o alinhador sequência-grafo ciente de 
 
 O site é estático (HTML + CSS + JavaScript puro, sem build e sem dependências) e roda direto no GitHub Pages.
 
+Guia ilustrado das heurísticas h<sub>s</sub> e h<sub>c</sub>: [docs/heuristicas.md](docs/heuristicas.md).
+
+![Exploração comparada](docs/img/04_exploracao_comparada.png)
+
+## Publicar no GitHub Pages
+
+1. Crie um repositório e envie o conteúdo desta pasta (`index.html`, `css/`, `js/`, `README.md`, `.nojekyll`).
+2. Em **Settings → Pages**, escolha *Deploy from a branch*, branch `main`, pasta `/ (root)`.
+3. O site fica em `https://<usuario>.github.io/<repositorio>/`.
+
+Para rodar localmente basta abrir `index.html` no navegador, ou servir a pasta:
+
+```bash
+python -m http.server 8000
+```
+
 ## O que dá para fazer
 
 **Criar e editar modelos**
@@ -16,7 +32,8 @@ O site é estático (HTML + CSS + JavaScript puro, sem build e sem dependências
 - **MSA → grafo**: constrói um grafo de variação canônico a partir de sequências alinhadas, com compactação opcional em unitigs.
 - **Simular read**: mosaico de haplótipos com *R* recombinações e taxa de erro (substituições, inserções e deleções), como nos experimentos do artigo; a verdade simulada aparece ao lado do resultado.
 - Importação e exportação em **GFA** (linhas `S`, `L`, `P` e `W`) e JSON; exportação do alinhamento em **GAF**, do grafo em SVG e da matriz em PNG; link compartilhável com o modelo embutido.
-- Modelos prontos: Fig. 1 e Fig. 2 do artigo, SNPs com read recombinante, mosaico com 2 recombinações, ciclo, orientação reversa e um grafo maior simulado.
+- Parâmetros de URL para abrir um estado específico, por exemplo `?preset=fig2&tab=heur`, `?preset=mosaic&tab=matrix&heur=seed&t=40` (também `R`, `rho`, `k`, `skip`, `mval`, `adm=1`, `capture=1`).
+- Modelos prontos: Fig. 1 e Fig. 2 do artigo, contraexemplo em que h<sub>c</sub> superestima, SNPs com read recombinante, mosaico com 2 recombinações, ciclo, orientação reversa e um grafo maior simulado.
 
 **Analisar o algoritmo**
 - Execução do A\* passo a passo (reproduzir, pausar, avançar, voltar, velocidade), com o estado extraído, *g*, *h*, *f* e cada sucessor gerado (match, mismatch, inserção, deleção, recombinação/ρ-edge, salto em seed match).

@@ -144,20 +144,28 @@ window.RA = window.RA || {};
     inst.haps.forEach((h, p) => {
       const L = h.str.length;
       svg += `<text x="8" y="${y + 20}" class="h-lab" fill="${h.color}">${esc(h.name.length > 10 ? h.name.slice(0, 9) + '…' : h.name)}</text>`;
-      svg += `<rect x="${left}" y="${y + 4}" width="${L * cw}" height="22" rx="3" fill="var(--panel-2)" stroke="${h.color}" stroke-opacity=".5"/>`;
-      if (txt) for (let u = 0; u < L; u++) svg += `<text x="${left + u * cw + cw / 2}" y="${y + 19}" class="h-ch faint">${h.str[u]}</text>`;
+      // trilha: λ(p) no meio, matches fora da cadeia acima (tracejados), matches da cadeia sobre a trilha
+      const ty = y + 14;
+      svg += `<rect x="${left}" y="${ty}" width="${L * cw}" height="22" rx="3" fill="var(--panel-2)" stroke="${h.color}" stroke-opacity=".5"/>`;
       H.matches[p].forEach((m) => {
         const x = left + m.u * cw;
-        svg += `<rect x="${x}" y="${y + 4}" width="${k * cw}" height="22" rx="3" fill="${SEED_COLORS[m.i % 10]}" fill-opacity="${m.chained ? 0.95 : 0.35}" stroke="${SEED_STROKE[m.i % 10]}" stroke-dasharray="${m.chained ? '' : '3 2'}" stroke-width="1.2"><title>⟨u=${m.u}, i=${m.i}⟩ ${m.chained ? '∈ cadeia C_k' : '∈ M_k mas fora da cadeia mais longa'}</title></rect>`;
-        svg += `<text x="${x + (k * cw) / 2}" y="${y + 19}" class="h-sidx" opacity="${m.chained ? 1 : 0.55}">${m.i}</text>`;
+        if (m.chained) {
+          svg += `<rect x="${x + 0.5}" y="${ty}" width="${k * cw - 1}" height="22" rx="3" fill="${SEED_COLORS[m.i % 10]}" stroke="${SEED_STROKE[m.i % 10]}" stroke-width="1.4"><title>⟨u=${m.u}, i=${m.i}⟩ ∈ cadeia C_k</title></rect>`;
+        } else {
+          svg += `<rect x="${x + 1}" y="${ty - 13}" width="${k * cw - 2}" height="10" rx="2" fill="${SEED_COLORS[m.i % 10]}" fill-opacity=".55" stroke="${SEED_STROKE[m.i % 10]}" stroke-dasharray="3 2"><title>⟨u=${m.u}, i=${m.i}⟩ ∈ M_k mas fora da cadeia mais longa</title></rect>`;
+          svg += `<text x="${x + (k * cw) / 2}" y="${ty - 5}" class="h-sidx small">${m.i}</text>`;
+        }
       });
+      const onChain = new Array(L).fill(false);
+      H.chains[p].forEach((m) => { for (let q = 0; q < k; q++) onChain[m.u + q] = true; });
+      if (txt) for (let u = 0; u < L; u++) svg += `<text x="${left + u * cw + cw / 2}" y="${ty + 15}" class="h-ch${onChain[u] ? '' : ' plain'}">${h.str[u]}</text>`;
       const ch = H.chains[p];
+      ch.forEach((m) => { svg += `<text x="${left + (m.u + k / 2) * cw}" y="${ty + 34}" class="h-sidx">${m.i}</text>`; });
       for (let a = 1; a < ch.length; a++) {
-        const x1 = left + (ch[a - 1].u + k) * cw, x2 = left + ch[a].u * cw;
-        if (x2 - x1 > 2) svg += `<path d="M${x1},${y + 15} L${x2 - 2},${y + 15}" class="h-arrow" marker-end="url(#harr)"/>`;
-        else svg += `<path d="M${x1 - k * cw * 0.5},${y + 3} C${x1},${y - 9} ${x2},${y - 9} ${x2 + 4},${y + 3}" class="h-arrow" marker-end="url(#harr)"/>`;
+        const x1 = left + (ch[a - 1].u + k / 2) * cw + 6, x2 = left + (ch[a].u + k / 2) * cw - 6;
+        svg += `<path d="M${x1},${ty + 30} L${x2},${ty + 30}" class="h-arrow" marker-end="url(#harr)"/>`;
       }
-      y += rowH;
+      y += rowH + 14;
     });
     const fig = `<svg class="heur-svg" width="${W}" height="${y + 6}" viewBox="0 0 ${W} ${y + 6}"><defs><marker id="harr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--text)"/></marker></defs>${svg}</svg>`;
 
@@ -194,6 +202,7 @@ window.RA = window.RA || {};
       ${table('h<sub>c</sub> — chaining (Eq. 3)', H.dc, H.dcChoice, H.hasC, 'p \\ i')}
       ${dyn ? table(`h dinâmico no passo ${app.t} (após ${dyn.count} penalizações)`, dyn.D, null, null, 'p \\ i') : ''}
     </div>
+    ${pathChart(app, H, prm)}
     <div class="adm">
       <button class="btn sm" id="btn-adm">Verificar admissibilidade (h ≤ h*)</button>
       <span class="muted">Calcula por Dijkstra reverso o custo real h* de cada estado até t̂ e conta violações de h<sub>s</sub> e h<sub>c</sub>.</span>
@@ -208,10 +217,67 @@ window.RA = window.RA || {};
       const a = RA.checkAdmissible(inst, H, o, 'seed');
       const b = RA.checkAdmissible(inst, H, o, 'chain');
       const row = (nm, x) => `<tr><td>${nm}</td><td>${x.total.toLocaleString('pt-BR')}</td><td class="${x.viol ? 'bad' : 'good'}">${x.viol}</td><td>${fmt(x.maxOver)}</td><td>${fmt(x.meanGap)}</td></tr>`;
+      const ex = (x, nm) => (x.examples.length ? `<div class="adm-ex"><b>${nm}</b> superestima em: ${x.examples.slice(0, 4).map((e) => `${RA.stateLabel(inst, e.key)} → h = ${fmt(e.h)} &gt; h* = ${fmt(e.hstar)}`).join('<br>')}</div>` : '');
       out.innerHTML = `<table class="cmp-tab"><thead><tr><th>heurística</th><th>estados alcançáveis</th><th>violações h &gt; h*</th><th>maior excesso</th><th>folga média h* − h</th></tr></thead><tbody>${row('h_s (seeding)', a)}${row('h_c (chaining)', b)}</tbody></table>
+        ${ex(a, 'h_s')}${ex(b, 'h_c')}
         <p class="muted small">Folga menor = estimativa mais justa (mais poda). Violações em h_c são possíveis: o artigo não prova que h_c é limite inferior, mas mostra empiricamente que quase nunca muda o custo ótimo.</p>`;
     });
   };
+  /* gráfico: h_s, h_c e o custo real restante h* ao longo do caminho ótimo encontrado */
+  function pathChart(app, H, prm) {
+    const res = app.result;
+    if (!res || !res.alignment || res.inst.Q !== app.instance().Q) return '';
+    const inst = res.inst;
+    if (inst.totalStates(res.opts.R) > 2e6) return '';
+    if (app._backFor !== res) {
+      app._back = RA.exactCosts(inst, res.opts, true);
+      app._backFor = res;
+    }
+    const back = app._back;
+    const { k, S } = H;
+    const pts = res.alignment.chain.map((key) => {
+      const d = inst.dec(key);
+      const s = Math.floor(d.i / k);
+      return {
+        d, type: res.ptype.get(key),
+        hs: s < S ? H.ds[d.p][s] : 0,
+        hc: s < S ? H.dc[d.p][s] : 0,
+        hstar: back.get(key),
+      };
+    });
+    const W = 820, Hh = 230, ml = 40, mr = 16, mt = 14, mb = 40;
+    const N = pts.length;
+    const ymax = Math.max(1, ...pts.map((p) => Math.max(p.hs, p.hc, p.hstar || 0)));
+    const X = (x) => ml + (N > 1 ? (x / (N - 1)) * (W - ml - mr) : 0);
+    const Y = (y) => mt + (1 - y / ymax) * (Hh - mt - mb);
+    let svg = '';
+    for (let y = 0; y <= ymax; y += Math.max(1, Math.ceil(ymax / 6))) {
+      svg += `<line x1="${ml}" x2="${W - mr}" y1="${Y(y)}" y2="${Y(y)}" class="pc-grid"/><text x="${ml - 6}" y="${Y(y) + 4}" class="pc-ax" text-anchor="end">${y}</text>`;
+    }
+    // faixas dos seeds (pela posição da query)
+    let lastSeed = -1;
+    pts.forEach((p, x) => {
+      const s = Math.floor(p.d.i / k);
+      if (s !== lastSeed && s < S) {
+        svg += `<line x1="${X(x)}" x2="${X(x)}" y1="${mt}" y2="${Hh - mb}" class="pc-seed"/><text x="${X(x) + 3}" y="${Hh - mb + 14}" class="pc-ax">seed ${s}</text>`;
+        lastSeed = s;
+      }
+    });
+    const step = (key, cls) => {
+      let d = '';
+      pts.forEach((p, x) => { d += (x ? `H${X(x)}V${Y(p[key])}` : `M${X(0)},${Y(p[key])}`); });
+      return `<path d="${d}" class="${cls}"/>`;
+    };
+    svg += step('hstar', 'pc-hstar') + step('hc', 'pc-hc') + step('hs', 'pc-hs');
+    pts.forEach((p, x) => {
+      if (p.type === 'R') svg += `<circle cx="${X(x)}" cy="${Y(p.hstar)}" r="5" class="pc-rec"><title>recombinação</title></circle>`;
+      if (p.hc > p.hstar + 1e-9) svg += `<circle cx="${X(x)}" cy="${Y(p.hc)}" r="5" class="pc-viol"><title>h_c &gt; h*</title></circle>`;
+    });
+    svg += `<text x="${(ml + W - mr) / 2}" y="${Hh - 6}" class="pc-ax" text-anchor="middle">estados do caminho ótimo (de ŝ até t̂), na ordem</text>`;
+    return `<div class="pc-wrap"><div class="htab-title">Estimativas ao longo do caminho encontrado <span class="pc-leg"><i class="l-hstar"></i>h* (custo real restante) <i class="l-hc"></i>h<sub>c</sub> <i class="l-hs"></i>h<sub>s</sub> <i class="l-rec"></i>recombinação <i class="l-viol"></i>h<sub>c</sub> &gt; h*</span></div>
+      <svg viewBox="0 0 ${W} ${Hh}" class="pc-svg">${svg}</svg>
+      <p class="muted small">Quanto mais perto a curva de h fica de h* (sem ultrapassá-la), menos estados o A* precisa explorar. h<sub>s</sub> nunca passa de h*; h<sub>c</sub> costuma ficar mais perto, mas pode passar.</p></div>`;
+  }
   function dynTable(app, H) {
     const D = (app.params().heur === 'seed' ? H.ds : H.dc).map((r) => r.slice());
     let count = 0;

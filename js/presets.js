@@ -41,6 +41,19 @@ window.RA = window.RA || {};
       params: { Q: 'ACGTTAGCACATGGTTCC', k: 3, rho: 2, R: 1, mis: 1, indel: 1, mode: 'semi', heur: 'chain', skip: false, tab: 'heur' },
     },
     {
+      id: 'hcover',
+      name: 'Contraexemplo: h_c superestima',
+      note: 'Q = AGA·TAT·ATC (k = 3) contra λ(p) = AGATATC. Os matches do seed 1 (TAT em u=3) e do seed 2 (ATC em u=4) se sobrepõem, então não podem estar na mesma cadeia: C_k(p,Q) = {seed 0, seed 1} e h_c cobra 1 pelo seed 2. Mas a partir de estados no meio do seed 1 o resto da query (…TATC) casa exatamente com o grafo: h* = 0 < h_c = 1. Clique em “Verificar admissibilidade”.',
+      build() {
+        const m = new RA.Model();
+        m.addNode('AGA', 0, 0, 1); m.addNode('TATC', 0, 0, 2);
+        m.addHap('p', ['1', '2']);
+        m.layout();
+        return m;
+      },
+      params: { Q: 'AGATATATC', k: 3, rho: 2, R: 0, mis: 1, indel: 1, mode: 'global', heur: 'chain', skip: false, tab: 'heur' },
+    },
+    {
       id: 'snp',
       name: 'SNPs + read recombinante (1 recombinação)',
       note: 'Três haplótipos construídos a partir de um MSA (SNPs e uma deleção). A query é h1 até a posição 19 e h2 depois, com um erro de sequenciamento. Sem recombinação (R = 0) o custo é 4; com R = 1 o ótimo é ρ + 1 = 3.',

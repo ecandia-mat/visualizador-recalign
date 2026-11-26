@@ -102,6 +102,7 @@ window.RA = window.RA || {};
       const showLabels = CS * s >= 7;
 
       // blocos
+      const lateTitles = [];
       for (let r = 0; r <= L.R; r++) {
         inst.haps.forEach((h, p) => {
           const x0 = L.colsX[r], y0 = L.rowsY[p];
@@ -111,12 +112,14 @@ window.RA = window.RA || {};
           ctx.fillRect(x0, y0, bw, bh);
           ctx.strokeStyle = h.color; ctx.lineWidth = 2 / s;
           ctx.strokeRect(x0, y0, bw, bh);
-          // título
-          ctx.fillStyle = h.color;
+          // título (fora do bloco quando há espaço, senão numa etiqueta dentro do canto)
           ctx.font = `600 ${12 / s}px Inter, system-ui, sans-serif`;
-          const title = r === 0 ? `${h.name} · r = 0` : `r = ${r}`;
-          const maxW = bw + (r === 0 ? 0 : LEFT);
-          if (ctx.measureText(title).width < maxW * 1.6 || r === 0) ctx.fillText(title, x0, y0 - (showLabels ? CS * 1.25 : 6 / s));
+          const title = `${h.name} · r = ${r}`;
+          const tw = ctx.measureText(title).width;
+          if (showLabels) {
+            ctx.fillStyle = h.color;
+            ctx.fillText(title, x0, y0 - CS * 1.25);
+          } else if (tw < bw * 0.95) lateTitles.push({ title, tw, x0, y0, color: h.color });
           if (CS * s >= 4) {
             ctx.strokeStyle = grid; ctx.lineWidth = 1 / s;
             ctx.beginPath();
@@ -238,6 +241,16 @@ window.RA = window.RA || {};
         ctx.strokeStyle = col('--cur'); ctx.lineWidth = 3.5 / s;
         ctx.strokeRect(A.x - CS / 2, A.y - CS / 2, CS, CS);
       }
+      ctx.font = `600 ${12 / s}px Inter, system-ui, sans-serif`;
+      lateTitles.forEach((tt) => {
+        const pad = 4 / s;
+        ctx.fillStyle = col('--panel');
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(tt.x0 + 2 / s, tt.y0 + 2 / s, tt.tw + 2 * pad, 18 / s);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = tt.color;
+        ctx.fillText(tt.title, tt.x0 + 2 / s + pad, tt.y0 + 15 / s);
+      });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     hit(cx, cy) {

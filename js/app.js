@@ -760,6 +760,29 @@
     app.matrix = new RA.MatrixView($('#matrix'), app);
     bindUI();
     let loaded = false;
+    // parâmetros de URL: ?preset=fig2&tab=heur&heur=seed&R=1&rho=2&k=3&skip=1&t=40&mval=h&capture=1&adm=1&theme=light
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('theme')) document.documentElement.dataset.theme = qs.get('theme');
+    if (qs.get('capture')) document.body.classList.add('capture');
+    if (qs.get('capture') === 'graph') document.body.classList.add('cap-graph');
+    if (qs.get('preset')) {
+      loadPreset(qs.get('preset'));
+      const over = {};
+      ['heur', 'mode', 'Q'].forEach((k) => { if (qs.get(k)) over[k] = qs.get(k); });
+      ['R', 'rho', 'k', 'mis', 'indel'].forEach((k) => { if (qs.get(k) != null) over[k] = +qs.get(k); });
+      if (qs.get('skip') != null) over.skip = qs.get('skip') === '1';
+      app.setParams(over);
+      app.run({ fitMatrix: true });
+      if (qs.get('t') != null) app.setT(+qs.get('t'));
+      if (qs.get('mval')) { $('#m-value').value = qs.get('mval'); app.matrix.valueMode = qs.get('mval'); }
+      if (qs.get('exact')) $('#btn-exact').click();
+      setTab(qs.get('tab') || 'step');
+      if (qs.get('heat') === '0') { app.gv.showHeat = false; $('#chk-heat').checked = false; app.gv.renderOverlay(); }
+      if (qs.get('gh')) document.documentElement.style.setProperty('--graph-h', qs.get('gh') + 'px');
+      if (qs.get('adm')) { const b = document.getElementById('btn-adm'); if (b) b.click(); }
+      requestAnimationFrame(() => { app.gv.fit(); app.matrix.needsFit = true; app.matrix.draw(); });
+      return;
+    }
     // link compartilhado
     if (location.hash.startsWith('#m=')) {
       try {
